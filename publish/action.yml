@@ -32,26 +32,38 @@ inputs:
 runs:
   using: composite
   steps:
-    - if: inputs.dockerfile_path != ''
-      run: echo "export DOCKERFILE_PATH=${{ inputs.dockerfile_path }}" >> /tmp/tmp-profile
-      shell: bash
-    - if: inputs.container_image_name != ''
-      run: echo "export DOCKER_IMAGE_NAME=${{ inputs.container_image_name }}" >> /tmp/tmp-profile
-      shell: bash
-    - if: inputs.dockerbuild_context != ''
-      run: echo "export DOCKERBUILD_CONTEXT=${{ inputs.dockerbuild_context }}" >> /tmp/tmp-profile
-      shell: bash
-    - if: inputs.docker_image_tag != ''
-      run: echo "export DOCKER_IMAGE_TAG=${{ inputs.docker_image_tag }}" >> /tmp/tmp-profile
-      shell: bash
-    - run: |
-        touch /tmp/tmp-profile
-        . /tmp/tmp-profile
-        make -C "${{ inputs.working_directory }}" docker DOCKER_REPO=${{ inputs.registry }}/${{ inputs.organization }} ${{ inputs.extra_make_args }}
+    - env:
+        INPUT_DOCKERFILE_PATH: ${{ inputs.dockerfile_path }}
+        INPUT_CONTAINER_IMAGE_NAME: ${{ inputs.container_image_name }}
+        INPUT_DOCKERBUILD_CONTEXT: ${{ inputs.dockerbuild_context }}
+        INPUT_DOCKER_IMAGE_TAG: ${{ inputs.docker_image_tag }}
+        INPUT_WORKING_DIRECTORY: ${{ inputs.working_directory }}
+        INPUT_REGISTRY: ${{ inputs.registry }}
+        INPUT_ORGANIZATION: ${{ inputs.organization }}
+        INPUT_LOGIN: ${{ inputs.login }}
+        INPUT_PASSWORD: ${{ inputs.password }}
+        INPUT_SKIP_MANIFEST: ${{ inputs.skip_manifest }}
+        INPUT_EXTRA_MAKE_ARGS: ${{ inputs.extra_make_args }}
+      run: |
+        if [[ -n "${INPUT_DOCKERFILE_PATH}" ]]; then
+          export DOCKERFILE_PATH="${INPUT_DOCKERFILE_PATH}"
+        fi
+        if [[ -n "${INPUT_CONTAINER_IMAGE_NAME}" ]]; then
+          export DOCKER_IMAGE_NAME="${INPUT_CONTAINER_IMAGE_NAME}"
+        fi
+        if [[ -n "${INPUT_DOCKERBUILD_CONTEXT}" ]]; then
+          export DOCKERBUILD_CONTEXT="${INPUT_DOCKERBUILD_CONTEXT}"
+        fi
+        if [[ -n "${INPUT_DOCKER_IMAGE_TAG}" ]]; then
+          export DOCKER_IMAGE_TAG="${INPUT_DOCKER_IMAGE_TAG}"
+        fi
+        read -r -a extra_make_args <<< "${INPUT_EXTRA_MAKE_ARGS}"
+        docker_repo="${INPUT_REGISTRY}/${INPUT_ORGANIZATION}"
+        make -C "${INPUT_WORKING_DIRECTORY}" docker DOCKER_REPO="${docker_repo}" "${extra_make_args[@]}"
         docker images
-        echo ${{ inputs.password }} | docker login -u ${{ inputs.login }} --password-stdin ${{ inputs.registry }}
-        make -C "${{ inputs.working_directory }}" docker-publish DOCKER_REPO=${{ inputs.registry }}/${{ inputs.organization }} ${{ inputs.extra_make_args }}
-        if [[ "${{ inputs.skip_manifest }}" != "true" ]]; then
-          make -C "${{ inputs.working_directory }}" docker-manifest DOCKER_REPO=${{ inputs.registry }}/${{ inputs.organization }} ${{ inputs.extra_make_args }}
+        printf '%s\n' "${INPUT_PASSWORD}" | docker login -u "${INPUT_LOGIN}" --password-stdin "${INPUT_REGISTRY}"
+        make -C "${INPUT_WORKING_DIRECTORY}" docker-publish DOCKER_REPO="${docker_repo}" "${extra_make_args[@]}"
+        if [[ "${INPUT_SKIP_MANIFEST}" != "true" ]]; then
+          make -C "${INPUT_WORKING_DIRECTORY}" docker-manifest DOCKER_REPO="${docker_repo}" "${extra_make_args[@]}"
         fi
       shell: bash
